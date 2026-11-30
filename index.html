@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ساختارگر تصاویر پتروگرافی | Petrography Figure Builder</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header (Figma-style slim toolbar) -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-icon">🔬</div>
+        <div class="brand-text">
+          <h1>پتروگرافی استودیو</h1>
+          <span class="brand-sub">قالب ۶ پنلی A–F</span>
+        </div>
+      </div>
+
+      <div class="topbar-tools" role="toolbar" aria-label="ابزارهای ویرایش">
+        <button class="tool-btn active" data-tool="select" title="انتخاب و جابجایی المان‌ها (V)">
+          <span class="tool-ico">↖</span>
+          <span>انتخاب</span>
+        </button>
+        <button class="tool-btn" data-tool="pan" title="جابجایی و زوم عکس داخل کادر (H)">
+          <span class="tool-ico">✋</span>
+          <span>جابجایی عکس</span>
+        </button>
+        <div class="tool-sep"></div>
+        <button class="tool-btn" data-tool="text" title="افزودن متن یا حروف مثل Qm, Fk, Pl (T)">
+          <span class="tool-ico">𝑨</span>
+          <span>متن / حروف</span>
+        </button>
+        <button class="tool-btn" data-tool="arrow" title="رسم فلش روی عکس (A)">
+          <span class="tool-ico">↗</span>
+          <span>فلش</span>
+        </button>
+        <button class="tool-btn" data-tool="circle" title="رسم دایره کوچک روی عکس (C)">
+          <span class="tool-ico">◯</span>
+          <span>دایره</span>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="btn btn-secondary" title="بارگذاری همزمان ۶ عکس برای پنل‌های A تا F">
+          <input type="file" id="batchUploadInput" accept="image/*" multiple hidden />
+          <span>📁 افزودن ۶ عکس</span>
+        </label>
+        <button id="saveProjectBtn" class="btn btn-ghost" title="ذخیره پروژه به صورت فایل JSON">💾 ذخیره</button>
+        <label class="btn btn-ghost" title="بازکردن پروژه ذخیره‌شده">
+          <input type="file" id="loadProjectInput" accept=".json" hidden />
+          <span>📂 بازکردن</span>
+        </label>
+        <div class="export-group">
+          <select id="exportScaleSelect" class="select-compact" title="کیفیت خروجی PNG">
+            <option value="1">1× (1800px)</option>
+            <option value="2" selected>2× (3600px)</option>
+            <option value="3">3× (5400px)</option>
+          </select>
+          <button id="exportPngBtn" class="btn btn-primary">⬇ خروجی PNG</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Figma Workspace -->
+    <main class="workspace">
+      <!-- Vertical Panel 1 (Right in RTL): Layers / Panels & Document Settings -->
+      <aside class="sidebar sidebar-layers">
+        <div class="sidebar-section">
+          <div class="section-title-bar">
+            <span class="section-dot"></span>
+            <h2>لایه‌ها و پنل‌ها</h2>
+            <span class="badge" id="activePanelBadge">پنل A</span>
+          </div>
+
+          <div class="layers-list" id="panelTabs">
+            <button class="panel-tab active" data-panel="A">
+              <span class="layer-letter">A</span>
+              <span class="layer-meta" id="layerMetaA">PPL, 10× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+            <button class="panel-tab" data-panel="B">
+              <span class="layer-letter">B</span>
+              <span class="layer-meta" id="layerMetaB">XPL, 10× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+            <button class="panel-tab" data-panel="C">
+              <span class="layer-letter">C</span>
+              <span class="layer-meta" id="layerMetaC">PPL, 20× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+            <button class="panel-tab" data-panel="D">
+              <span class="layer-letter">D</span>
+              <span class="layer-meta" id="layerMetaD">XPL, 20× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+            <button class="panel-tab" data-panel="E">
+              <span class="layer-letter">E</span>
+              <span class="layer-meta" id="layerMetaE">PPL, 10× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+            <button class="panel-tab" data-panel="F">
+              <span class="layer-letter">F</span>
+              <span class="layer-meta" id="layerMetaF">XPL, 10× • 200 µm</span>
+              <span class="layer-status" title="وضعیت عکس"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-title-bar">
+            <span class="section-dot dot-purple"></span>
+            <h2>قاب و کپشن شکل</h2>
+          </div>
+          <div class="control-group">
+            <label class="switch-row">
+              <input type="checkbox" id="showOuterBorderToggle" checked />
+              <span>نمایش قاب دور کل شکل</span>
+            </label>
+          </div>
+          <div class="control-group">
+            <label class="switch-row">
+              <input type="checkbox" id="showCaptionToggle" />
+              <span>کادر توضیحات (Caption) در پایین</span>
+            </label>
+          </div>
+          <div id="captionFields" class="hidden sub-card">
+            <div class="control-group">
+              <label for="captionTextInput">متن کپشن</label>
+              <textarea id="captionTextInput" rows="3" dir="auto" placeholder="شکل ۳–۵. تصاویر میکروسکوپی...">شکل ۱. تصاویر میکروسکوپی...</textarea>
+            </div>
+            <div class="control-row-2">
+              <div class="control-group">
+                <label for="captionFontSizeInput">اندازه فونت</label>
+                <input type="number" id="captionFontSizeInput" min="20" max="60" value="34" />
+              </div>
+              <div class="control-group">
+                <label for="captionDirSelect">جهت متن</label>
+                <select id="captionDirSelect">
+                  <option value="rtl" selected>فارسی (RTL)</option>
+                  <option value="ltr">انگلیسی (LTR)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Canvas Viewport -->
+      <section class="viewport-area" id="viewportArea">
+        <div class="viewport-toolbar">
+          <div class="zoom-controls">
+            <button id="viewZoomOut" class="icon-btn" title="کوچک‌نمایی نمایش">−</button>
+            <span id="viewZoomLabel">42%</span>
+            <button id="viewZoomIn" class="icon-btn" title="بزرگ‌نمایی نمایش">+</button>
+            <button id="viewZoomFit" class="btn btn-mini">تنظیم در صفحه</button>
+          </div>
+          <div class="hint-pill" id="toolHint">
+            💡 روی هر پنل کلیک کنید یا ۶ عکس را همزمان بکشید و رها کنید.
+          </div>
+        </div>
+
+        <div class="canvas-scroll" id="canvasScroll">
+          <div class="canvas-stage" id="canvasStage">
+            <canvas id="mainCanvas"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vertical Panel 2 (Left in RTL): Properties & Inspector -->
+      <aside class="sidebar sidebar-inspector">
+        <!-- Section 1: Photo & Crop -->
+        <div class="sidebar-section" id="panelInspector">
+          <div class="section-title-bar">
+            <span class="section-dot dot-blue"></span>
+            <h2>تصویر پنل <span id="panelNameInline">A</span></h2>
+          </div>
+
+          <div class="photo-actions-row">
+            <label class="btn btn-secondary flex-1">
+              <input type="file" id="singlePhotoInput" accept="image/*" hidden />
+              <span>🖼 انتخاب عکس</span>
+            </label>
+            <button id="openCropBtn" class="btn btn-secondary" title="کراپ مستطیلی، هم‌اندازه کادر یا دایره‌ای">✂ کراپ</button>
+            <button id="removePhotoBtn" class="btn btn-danger-outline" title="حذف عکس این پنل">حذف</button>
+          </div>
+
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="photoZoomSlider">بزرگنمایی عکس</label>
+              <span id="photoZoomVal" class="mono-val">100%</span>
+            </div>
+            <input type="range" id="photoZoomSlider" min="20" max="400" value="100" />
+            <div class="btn-row-2">
+              <button id="fitCoverBtn" class="btn btn-mini">پرکردن کادر (Cover)</button>
+              <button id="fitContainBtn" class="btn btn-mini">نمایش کامل (Fit)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Legend & Scale Bar -->
+        <div class="sidebar-section">
+          <div class="section-title-bar">
+            <span class="section-dot dot-amber"></span>
+            <h2>لجند و خط مقیاس</h2>
+          </div>
+
+          <div class="control-row-2">
+            <div class="control-group">
+              <label for="panelLetterInput">حرف پنل</label>
+              <input type="text" id="panelLetterInput" value="A" maxlength="4" dir="ltr" />
+            </div>
+            <div class="control-group">
+              <label for="panelModeInput">نور / بزرگنمایی</label>
+              <input type="text" id="panelModeInput" value="PPL, 10×" placeholder="مثلاً PPL, 10×" dir="ltr" />
+            </div>
+          </div>
+
+          <div class="chips-row" id="modePresets">
+            <button class="chip" data-mode="PPL, 10×">PPL, 10×</button>
+            <button class="chip" data-mode="XPL, 10×">XPL, 10×</button>
+            <button class="chip" data-mode="PPL, 20×">PPL, 20×</button>
+            <button class="chip" data-mode="XPL, 20×">XPL, 20×</button>
+            <button class="chip" data-mode="PPL">PPL</button>
+            <button class="chip" data-mode="XPL">XPL</button>
+          </div>
+
+          <div class="control-row-2">
+            <div class="control-group">
+              <label for="panelScaleInput">مقدار مقیاس</label>
+              <input type="text" id="panelScaleInput" value="200 µm" placeholder="مثلاً 200 µm" dir="ltr" />
+            </div>
+            <div class="control-group">
+              <label for="scaleBarWidthInput">طول خط مقیاس</label>
+              <input type="range" id="scaleBarWidthInput" min="80" max="200" value="160" />
+            </div>
+          </div>
+
+          <div class="chips-row" id="scalePresets">
+            <button class="chip" data-scale="50 µm">50 µm</button>
+            <button class="chip" data-scale="100 µm">100 µm</button>
+            <button class="chip" data-scale="200 µm">200 µm</button>
+            <button class="chip" data-scale="500 µm">500 µm</button>
+            <button class="chip" data-scale="1 mm">1 mm</button>
+          </div>
+
+          <button id="applyScaleAllBtn" class="btn btn-mini full-width">اعمال مقدار مقیاس به همه پنل‌ها</button>
+        </div>
+
+        <!-- Section 3: Scale Calibration & Lock -->
+        <div class="sidebar-section">
+          <div class="section-title-bar">
+            <span class="section-dot dot-green"></span>
+            <h2>محافظت از صحت مقیاس</h2>
+            <span id="scaleLockBadge" class="badge badge-muted">آزاد</span>
+          </div>
+
+          <div class="btn-row-2">
+            <button id="lockCurrentScaleBtn" class="btn btn-mini" title="مقیاس و زوم فعلی را به عنوان مرجع دقیق قفل کن">🔒 قفل مقیاس فعلی</button>
+            <button id="calibrate2PtBtn" class="btn btn-mini" title="با کلیک روی ۲ نقطه از عکس، مقیاس واقعی را کالیبره کن">📏 کالیبراسیون ۲ نقطه‌ای</button>
+          </div>
+          <label class="switch-row">
+            <input type="checkbox" id="autoStepScaleToggle" checked />
+            <span>تنظیم خودکار عدد مقیاس هنگام زوم</span>
+          </label>
+          <button id="unlockScaleBtn" class="btn btn-danger-mini hidden">🔓 باز کردن قفل مقیاس</button>
+        </div>
+
+        <!-- Section 4: Selected Annotation Inspector -->
+        <div class="sidebar-section hidden" id="annotationInspector">
+          <div class="section-title-bar">
+            <span class="section-dot dot-pink"></span>
+            <h2>ویرایش المان انتخاب‌شده</h2>
+            <button id="deleteAnnotationBtn" class="btn btn-danger-mini">🗑 حذف</button>
+          </div>
+
+          <div id="annTextGroup" class="hidden">
+            <div class="control-group">
+              <label for="annTextInput">متن / حروف</label>
+              <input type="text" id="annTextInput" value="Qm" dir="auto" />
+            </div>
+            <div class="chips-row" id="mineralPresets">
+              <button class="chip" data-txt="Qm">Qm</button>
+              <button class="chip" data-txt="Qp">Qp</button>
+              <button class="chip" data-txt="Fk">Fk</button>
+              <button class="chip" data-txt="Pl">Pl</button>
+              <button class="chip" data-txt="Lv">Lv</button>
+              <button class="chip" data-txt="Ch">Ch</button>
+            </div>
+            <div class="control-row-2">
+              <div class="control-group">
+                <label for="annFontSizeInput">اندازه فونت</label>
+                <input type="number" id="annFontSizeInput" min="14" max="120" value="38" />
+              </div>
+              <div class="control-group">
+                <label>استایل فونت</label>
+                <div class="toggle-pair">
+                  <button id="annBoldBtn" class="toggle-btn active" title="ضخیم (Bold)"><b>B</b></button>
+                  <button id="annItalicBtn" class="toggle-btn active" title="کج (Italic)"><i>I</i></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="annStrokeGroup" class="hidden">
+            <div class="control-row-2">
+              <div class="control-group">
+                <label for="annStrokeWidthInput">ضخامت خط</label>
+                <input type="number" id="annStrokeWidthInput" min="1" max="20" value="4" />
+              </div>
+              <div class="control-group" id="annRadiusWrap">
+                <label for="annRadiusInput">شعاع دایره</label>
+                <input type="number" id="annRadiusInput" min="8" max="250" value="32" />
+              </div>
+            </div>
+          </div>
+
+          <div class="control-row-2">
+            <div class="control-group">
+              <label for="annColorInput">رنگ اصلی</label>
+              <div class="color-picker-row">
+                <input type="color" id="annColorInput" value="#000000" />
+                <button class="color-dot" data-color="#000000" style="background:#000000" title="مشکی"></button>
+                <button class="color-dot" data-color="#ffffff" style="background:#ffffff" title="سفید"></button>
+                <button class="color-dot" data-color="#e11d48" style="background:#e11d48" title="قرمز"></button>
+                <button class="color-dot" data-color="#facc15" style="background:#facc15" title="زرد"></button>
+              </div>
+            </div>
+            <div class="control-group">
+              <label for="annHaloToggle">حاشیه سفید (خوانایی)</label>
+              <label class="switch-row">
+                <input type="checkbox" id="annHaloToggle" checked />
+                <span>روشن</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Crop Modal -->
+  <div id="cropModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cropModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="cropModalTitle">کراپ عکس پنل <span id="cropPanelLabel">A</span></h2>
+          <span class="brand-sub" id="cropDimInfo">ابعاد انتخاب: —</span>
+        </div>
+        <button id="closeCropBtn" class="icon-btn" title="بستن">✕</button>
+      </div>
+
+      <div class="crop-toolbar">
+        <div class="crop-modes" role="group" aria-label="نوع کراپ">
+          <button class="crop-mode-btn active" data-crop-mode="panel">▭ هم‌اندازه کادر (870×655)</button>
+          <button class="crop-mode-btn" data-crop-mode="free">⬚ مستطیل دلخواه</button>
+          <button class="crop-mode-btn" data-crop-mode="circle">◯ کراپ دایره‌ای</button>
+        </div>
+        <div class="crop-extra-actions">
+          <button id="cropRotateLeftBtn" class="btn btn-mini" title="چرخش ۹۰ درجه چپ">↺ ۹۰°</button>
+          <button id="cropRotateRightBtn" class="btn btn-mini" title="چرخش ۹۰ درجه راست">↻ ۹۰°</button>
+          <button id="cropSelectAllBtn" class="btn btn-mini" title="انتخاب حداکثری">حداکثر کادر</button>
+        </div>
+      </div>
+
+      <div class="crop-stage-wrap" id="cropStageWrap">
+        <canvas id="cropCanvas"></canvas>
+      </div>
+
+      <div class="modal-footer">
+        <div class="crop-footer-left">
+          <button id="cropResetOriginalBtn" class="btn btn-ghost">↺ بازگشت به عکس اصلی</button>
+          <label class="switch-row" title="با فعال بودن این گزینه، پس از کراپ عکس بزرگنمایی نمی‌شود تا مقیاس به هم نریزد">
+            <input type="checkbox" id="cropPreserveScaleToggle" checked />
+            <span>حفظ بزرگنمایی فعلی (بدون تغییر مقیاس)</span>
+          </label>
+        </div>
+        <div class="modal-footer-right">
+          <button id="cancelCropBtn" class="btn btn-secondary">انصراف</button>
+          <button id="applyCropBtn" class="btn btn-primary">✔ اعمال کراپ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
