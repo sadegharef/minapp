@@ -830,3 +830,54 @@ input[type="color"] {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+.scale-readout {
+  background: var(--bg-input);
+  border: 1px solid var(--border-panel);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: #86efac;
+  direction: ltr;
+  text-align: center;
+}
+
+.crop-scale-banner {
+  padding: 8px 16px;
+  background: rgba(13, 153, 255, 0.12);
+  border-top: 1px solid rgba(13, 153, 255, 0.28);
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cal-inputs-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cal-inputs-inline label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+#calCanvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4px;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.badge-warn {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+

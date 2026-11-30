@@ -188,10 +188,10 @@
 
           <div class="control-group">
             <div class="control-label-row">
-              <label for="photoZoomSlider">بزرگنمایی عکس</label>
-              <span id="photoZoomVal" class="mono-val">100%</span>
+              <label for="photoZoomSlider">بزرگنمایی نسبی عکس</label>
+              <span id="photoZoomVal" class="mono-val">1.00×</span>
             </div>
-            <input type="range" id="photoZoomSlider" min="20" max="400" value="100" />
+            <input type="range" id="photoZoomSlider" min="25" max="600" step="5" value="100" />
             <div class="btn-row-2">
               <button id="fitCoverBtn" class="btn btn-mini">پرکردن کادر (Cover)</button>
               <button id="fitContainBtn" class="btn btn-mini">نمایش کامل (Fit)</button>
@@ -252,19 +252,27 @@
         <div class="sidebar-section">
           <div class="section-title-bar">
             <span class="section-dot dot-green"></span>
-            <h2>محافظت از صحت مقیاس</h2>
+            <h2>کالیبراسیون و صحت مقیاس</h2>
             <span id="scaleLockBadge" class="badge badge-muted">آزاد</span>
           </div>
 
+          <div id="scaleReadoutBox" class="scale-readout hidden">
+            <span id="scaleReadoutText">—</span>
+          </div>
+
           <div class="btn-row-2">
-            <button id="lockCurrentScaleBtn" class="btn btn-mini" title="مقیاس و زوم فعلی را به عنوان مرجع دقیق قفل کن">🔒 قفل مقیاس فعلی</button>
-            <button id="calibrate2PtBtn" class="btn btn-mini" title="با کلیک روی ۲ نقطه از عکس، مقیاس واقعی را کالیبره کن">📏 کالیبراسیون ۲ نقطه‌ای</button>
+            <button id="calibrate2PtBtn" class="btn btn-mini" title="کالیبراسیون دقیق با خط‌کش ۲ نقطه‌ای یا قطر دهانه میکروسکوپ">📏 کالیبراسیون دقیق</button>
+            <button id="lockCurrentScaleBtn" class="btn btn-mini" title="قفل کردن مقیاس فعلی پنل به عنوان مرجع ثابت">🔒 قفل مقیاس فعلی</button>
           </div>
           <label class="switch-row">
-            <input type="checkbox" id="autoStepScaleToggle" checked />
-            <span>تنظیم خودکار عدد مقیاس هنگام زوم</span>
+            <input type="checkbox" id="autoTrackScaleToggle" checked />
+            <span>به‌روزرسانی خودکار مقیاس با زوم و کراپ</span>
           </label>
-          <button id="unlockScaleBtn" class="btn btn-danger-mini hidden">🔓 باز کردن قفل مقیاس</button>
+          <label class="switch-row">
+            <input type="checkbox" id="autoStepScaleToggle" checked />
+            <span>تنظیم خودکار عدد مقیاس (50/100/200 µm)</span>
+          </label>
+          <button id="unlockScaleBtn" class="btn btn-danger-mini hidden">🔓 باز کردن قفل کالیبراسیون</button>
         </div>
 
         <!-- Section 4: Selected Annotation Inspector -->
@@ -368,12 +376,16 @@
         <canvas id="cropCanvas"></canvas>
       </div>
 
+      <div id="cropScalePreview" class="crop-scale-banner">
+        <span>📏 پیش‌بینی مقیاس پس از کراپ: —</span>
+      </div>
+
       <div class="modal-footer">
         <div class="crop-footer-left">
           <button id="cropResetOriginalBtn" class="btn btn-ghost">↺ بازگشت به عکس اصلی</button>
           <label class="switch-row" title="با فعال بودن این گزینه، پس از کراپ عکس بزرگنمایی نمی‌شود تا مقیاس به هم نریزد">
-            <input type="checkbox" id="cropPreserveScaleToggle" checked />
-            <span>حفظ بزرگنمایی فعلی (بدون تغییر مقیاس)</span>
+            <input type="checkbox" id="cropPreserveScaleToggle" />
+            <span>بدون تغییر بزرگنمایی (حفظ مقیاس ۱:۱)</span>
           </label>
         </div>
         <div class="modal-footer-right">
@@ -384,6 +396,53 @@
     </div>
   </div>
 
+  <!-- Calibration Modal -->
+  <div id="calModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="calModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="calModalTitle">کالیبراسیون دقیق مقیاس پنل <span id="calPanelLabel">A</span></h2>
+          <span class="brand-sub" id="calInfoSub">روی دو نقطه با فاصله معلوم روی عکس کلیک کنید</span>
+        </div>
+        <button id="closeCalBtn" class="icon-btn" title="بستن">✕</button>
+      </div>
+
+      <div class="crop-toolbar">
+        <div class="crop-modes" role="group" aria-label="روش کالیبراسیون">
+          <button class="cal-mode-btn crop-mode-btn active" data-cal-mode="2pt">📏 خط‌کش ۲ نقطه‌ای روی عکس</button>
+          <button class="cal-mode-btn crop-mode-btn" data-cal-mode="fov">⭕ عرض کل عکس / قطر دهانه</button>
+        </div>
+        <div class="cal-inputs-inline">
+          <label for="calRealDistInput">طول واقعی (µm):</label>
+          <input type="number" id="calRealDistInput" min="1" step="any" value="200" style="width:95px" dir="ltr" />
+          <div class="chips-row">
+            <button class="chip cal-preset" data-um="100">100 µm</button>
+            <button class="chip cal-preset" data-um="200">200 µm</button>
+            <button class="chip cal-preset" data-um="500">500 µm</button>
+            <button class="chip cal-preset" data-um="1000">1 mm</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="crop-stage-wrap" id="calStageWrap">
+        <canvas id="calCanvas"></canvas>
+      </div>
+
+      <div class="crop-scale-banner" id="calResultPreview">
+        <span>نتیجه کالیبراسیون: ۲ نقطه روی عکس انتخاب کنید.</span>
+      </div>
+
+      <div class="modal-footer">
+        <button id="calResetPtsBtn" class="btn btn-ghost">↺ انتخاب مجدد نقاط</button>
+        <div class="modal-footer-right">
+          <button id="cancelCalBtn" class="btn btn-secondary">انصراف</button>
+          <button id="applyCalBtn" class="btn btn-primary" disabled>✔ ثبت کالیبراسیون</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="scale-engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

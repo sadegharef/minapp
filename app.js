@@ -44,6 +44,7 @@
       originalImageSrc: null, // Uncropped original Data URL
       scaleLocked: false,
       origUmPerPx: null,
+      baseCoverScale: 1,
       imgScale: 1,
       imgOffsetX: 0,
       imgOffsetY: 0,
@@ -77,8 +78,11 @@
   const scaleBarWidthInput = document.getElementById("scaleBarWidthInput");
   const applyScaleAllBtn = document.getElementById("applyScaleAllBtn");
   const scaleLockBadge = document.getElementById("scaleLockBadge");
+  const scaleReadoutBox = document.getElementById("scaleReadoutBox");
+  const scaleReadoutText = document.getElementById("scaleReadoutText");
   const lockCurrentScaleBtn = document.getElementById("lockCurrentScaleBtn");
   const calibrate2PtBtn = document.getElementById("calibrate2PtBtn");
+  const autoTrackScaleToggle = document.getElementById("autoTrackScaleToggle");
   const autoStepScaleToggle = document.getElementById("autoStepScaleToggle");
   const unlockScaleBtn = document.getElementById("unlockScaleBtn");
 
@@ -113,47 +117,27 @@
 
   // Interaction State
   let dragState = null;
-  let calState = null; // { panelId, points: [{x,y}] }
 
-  const SCALE_STEPS_UM = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
-
-  function parseScaleTextToUm(text) {
-    if (!text) return null;
-    const m = String(text).trim().match(/^([\d.]+)\s*(mm|µm|um|μm)?$/i);
-    if (!m) return null;
-    const val = parseFloat(m[1]);
-    if (!isFinite(val) || val <= 0) return null;
-    const unit = (m[2] || "um").toLowerCase();
-    return unit === "mm" ? val * 1000 : val;
+  function updatePanelBaselineFromCurrent(p) {
+    if (!p || !p.image) return;
+    const um = ScaleEngine.parseScaleTextToUm(p.scaleText);
+    if (!um) return;
+    p.origUmPerPx = ScaleEngine.calibrateFromPanelBar(um, p.scaleBarWidth, p.imgScale);
   }
 
-  function formatUmToScaleText(um) {
-    if (um >= 1000) {
-      return `${Number((um / 1000).toFixed(2))} mm`;
-    }
-    return `${Number(um.toFixed(1))} µm`;
-  }
+  function recalcScaleBarForPanel(p, forceAutoStep = null) {
+    if (!p || !p.image || !p.origUmPerPx) return;
+    if (!p.scaleLocked && !autoTrackScaleToggle.checked) return;
 
-  function recalcScaleBarForPanel(p) {
-    if (!p || !p.scaleLocked || !p.origUmPerPx) return;
-    const panelUmPerPx = p.origUmPerPx / p.imgScale;
-    if (autoStepScaleToggle.checked) {
-      let bestStep = SCALE_STEPS_UM[0];
-      let bestDiff = Infinity;
-      for (const step of SCALE_STEPS_UM) {
-        const w = step / panelUmPerPx;
-        const diff = Math.abs(w - 155);
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestStep = step;
-        }
-      }
-      p.scaleText = formatUmToScaleText(bestStep);
-      p.scaleBarWidth = Math.max(40, Math.min(340, Math.round(bestStep / panelUmPerPx)));
-    } else {
-      const targetUm = parseScaleTextToUm(p.scaleText) || 200;
-      p.scaleBarWidth = Math.max(30, Math.min(360, Math.round(targetUm / panelUmPerPx)));
-    }
+    const useAutoStep = forceAutoStep !== null ? forceAutoStep : autoStepScaleToggle.checked;
+    const preferredUm = ScaleEngine.parseScaleTextToUm(p.scaleText) || 200;
+    const res = ScaleEngine.computePanelScale(p.origUmPerPx, p.imgScale, {
+      autoStep: useAutoStep,
+      preferredUm,
+    });
+    if (!res) return;
+    p.scaleText = res.scaleText;
+    p.scaleBarWidth = res.scaleBarWidth;
   }
 
   function uid() {
@@ -371,22 +355,6 @@
       targetCtx.strokeRect(4, 4, dims.width - 8, dims.height - 8);
     }
 
-    // Calibration overlay points (preview only)
-    if (!isExport && calState && calState.points.length > 0) {
-      targetCtx.save();
-      targetCtx.strokeStyle = "#22c55e";
-      targetCtx.fillStyle = "#22c55e";
-      targetCtx.lineWidth = 3;
-      for (const cp of calState.points) {
-        targetCtx.beginPath();
-        targetCtx.arc(cp.x, cp.y, 7, 0, Math.PI * 2);
-        targetCtx.fill();
-        targetCtx.strokeStyle = "#ffffff";
-        targetCtx.stroke();
-      }
-      targetCtx.restore();
-    }
-
     targetCtx.restore();
   }
 
@@ -596,26 +564,35 @@
     panelLetterInput.value = p.letter;
     panelModeInput.value = p.modeText;
     panelScaleInput.value = p.scaleText;
-    scaleBarWidthInput.value = Math.min(200, Math.max(80, p.scaleBarWidth));
+    scaleBarWidthInput.value = Math.min(200, Math.max(80, Math.round(p.scaleBarWidth)));
     scaleBarWidthInput.disabled = p.scaleLocked;
     openCropBtn.disabled = !p.image;
     removePhotoBtn.disabled = !p.image;
 
-    if (p.scaleLocked && p.origUmPerPx) {
+    if (p.image && p.origUmPerPx) {
       const panelUmPerPx = p.origUmPerPx / p.imgScale;
-      scaleLockBadge.textContent = `🔒 قفل (${panelUmPerPx.toFixed(2)} µm/px)`;
-      scaleLockBadge.className = "badge badge-locked";
-      unlockScaleBtn.classList.remove("hidden");
+      scaleReadoutBox.classList.remove("hidden");
+      scaleReadoutText.textContent = `1 px = ${panelUmPerPx.toFixed(3)} µm • خط مقیاس = ${Math.round(p.scaleBarWidth)} px`;
+      if (p.scaleLocked) {
+        scaleLockBadge.textContent = "🔒 کالیبره‌شده";
+        scaleLockBadge.className = "badge badge-locked";
+        unlockScaleBtn.classList.remove("hidden");
+      } else {
+        scaleLockBadge.textContent = autoTrackScaleToggle.checked ? "نسبی (خودکار)" : "آزاد";
+        scaleLockBadge.className = autoTrackScaleToggle.checked ? "badge badge-warn" : "badge badge-muted";
+        unlockScaleBtn.classList.add("hidden");
+      }
     } else {
+      scaleReadoutBox.classList.add("hidden");
       scaleLockBadge.textContent = "آزاد";
       scaleLockBadge.className = "badge badge-muted";
       unlockScaleBtn.classList.add("hidden");
     }
-    calibrate2PtBtn.classList.toggle("active-cal", Boolean(calState));
 
-    const zoomPct = Math.round(p.imgScale * 100);
-    photoZoomSlider.value = Math.min(400, Math.max(20, zoomPct));
-    photoZoomVal.textContent = `${zoomPct}%`;
+    const relZoom = p.baseCoverScale ? p.imgScale / p.baseCoverScale : p.imgScale;
+    const zoomPct = Math.round(relZoom * 100);
+    photoZoomSlider.value = Math.min(600, Math.max(25, zoomPct));
+    photoZoomVal.textContent = `${relZoom.toFixed(2)}×`;
 
     const sel = getSelectedAnnotation();
     if (sel) {
@@ -680,7 +657,13 @@
         p.image = img;
         p.imageSrc = ev.target.result;
         p.originalImageSrc = ev.target.result;
+        p.baseCoverScale = ScaleEngine.computeFitScale(img.width, img.height, p.w, p.h, "cover");
         applyImageFit(p, fitMode);
+        if (p.scaleLocked && p.origUmPerPx) {
+          recalcScaleBarForPanel(p);
+        } else {
+          updatePanelBaselineFromCurrent(p);
+        }
         syncInspector();
         redraw();
       };
@@ -691,9 +674,7 @@
 
   function applyImageFit(p, mode = "cover") {
     if (!p.image) return;
-    const sx = p.w / p.image.width;
-    const sy = p.h / p.image.height;
-    p.imgScale = mode === "cover" ? Math.max(sx, sy) : Math.min(sx, sy);
+    p.imgScale = ScaleEngine.computeFitScale(p.image.width, p.image.height, p.w, p.h, mode);
     p.imgOffsetX = 0;
     p.imgOffsetY = 0;
   }
@@ -702,33 +683,6 @@
   canvas.addEventListener("mousedown", (e) => {
     const pt = getFigureCoords(e);
     const panel = findPanelAt(pt.x, pt.y);
-
-    // Handle 2-point scale calibration mode
-    if (calState) {
-      const targetPanel = state.panels[calState.panelId];
-      if (!panel || panel.id !== calState.panelId) return;
-      calState.points.push({ x: pt.x, y: pt.y });
-      if (calState.points.length === 2) {
-        const [p1, p2] = calState.points;
-        const panelDistPx = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        calState = null;
-        canvas.style.cursor = "default";
-        if (panelDistPx > 5 && targetPanel) {
-          const ans = window.prompt("فاصله واقعی بین این دو نقطه چند میکرومتر (µm) است؟ (مثلاً 200 یا 1000)", "200");
-          const um = parseFloat(ans);
-          if (isFinite(um) && um > 0) {
-            const origDistPx = panelDistPx / targetPanel.imgScale;
-            targetPanel.origUmPerPx = um / origDistPx;
-            targetPanel.scaleLocked = true;
-            recalcScaleBarForPanel(targetPanel);
-          }
-        }
-        setTool(state.activeTool);
-      }
-      syncInspector();
-      redraw();
-      return;
-    }
 
     if (panel) {
       state.activePanelId = panel.id;
@@ -928,7 +882,8 @@
         const panel = findPanelAt(pt.x, pt.y) || getActivePanel();
         if (!panel || !panel.image) return;
         const factor = e.deltaY < 0 ? 1.08 : 0.92;
-        panel.imgScale = Math.min(5, Math.max(0.1, panel.imgScale * factor));
+        const base = panel.baseCoverScale || 1;
+        panel.imgScale = Math.min(base * 6, Math.max(base * 0.25, panel.imgScale * factor));
         recalcScaleBarForPanel(panel);
         syncInspector();
         redraw();
@@ -1012,14 +967,17 @@
     p.image = null;
     p.imageSrc = null;
     p.originalImageSrc = null;
+    p.scaleLocked = false;
+    p.origUmPerPx = null;
+    p.baseCoverScale = 1;
     syncInspector();
     redraw();
   });
 
   photoZoomSlider.addEventListener("input", () => {
     const p = getActivePanel();
-    p.imgScale = Number(photoZoomSlider.value) / 100;
-    photoZoomVal.textContent = `${photoZoomSlider.value}%`;
+    const relZoom = Number(photoZoomSlider.value) / 100;
+    p.imgScale = (p.baseCoverScale || 1) * relZoom;
     recalcScaleBarForPanel(p);
     syncInspector();
     redraw();
@@ -1064,8 +1022,15 @@
   panelScaleInput.addEventListener("input", () => {
     const p = getActivePanel();
     p.scaleText = panelScaleInput.value;
-    if (p.scaleLocked && !autoStepScaleToggle.checked) {
-      recalcScaleBarForPanel(p);
+    const um = ScaleEngine.parseScaleTextToUm(p.scaleText);
+    if (um) {
+      if (p.scaleLocked && p.origUmPerPx) {
+        // Locked physical calibration: keep origUmPerPx constant and update bar pixel width!
+        autoStepScaleToggle.checked = false;
+        recalcScaleBarForPanel(p, false);
+      } else {
+        updatePanelBaselineFromCurrent(p);
+      }
     }
     syncInspector();
     redraw();
@@ -1075,6 +1040,8 @@
     const p = getActivePanel();
     if (p.scaleLocked) return;
     p.scaleBarWidth = Number(scaleBarWidthInput.value);
+    updatePanelBaselineFromCurrent(p);
+    syncInspector();
     redraw();
   });
 
@@ -1083,9 +1050,13 @@
       const p = getActivePanel();
       p.scaleText = chip.dataset.scale;
       panelScaleInput.value = chip.dataset.scale;
-      if (p.scaleLocked && !autoStepScaleToggle.checked) {
-        recalcScaleBarForPanel(p);
+      if (p.scaleLocked && p.origUmPerPx) {
+        autoStepScaleToggle.checked = false;
+        recalcScaleBarForPanel(p, false);
+      } else {
+        updatePanelBaselineFromCurrent(p);
       }
+      syncInspector();
       redraw();
     });
   });
@@ -1093,12 +1064,20 @@
   applyScaleAllBtn.addEventListener("click", () => {
     const cur = getActivePanel();
     for (const id of Object.keys(state.panels)) {
-      state.panels[id].scaleText = cur.scaleText;
-      state.panels[id].scaleBarWidth = cur.scaleBarWidth;
+      const tp = state.panels[id];
       if (cur.scaleLocked && cur.origUmPerPx) {
-        state.panels[id].scaleLocked = true;
-        state.panels[id].origUmPerPx = cur.origUmPerPx;
-        recalcScaleBarForPanel(state.panels[id]);
+        tp.scaleLocked = true;
+        tp.origUmPerPx = cur.origUmPerPx;
+        if (tp.image) {
+          recalcScaleBarForPanel(tp);
+        } else {
+          tp.scaleText = cur.scaleText;
+          tp.scaleBarWidth = cur.scaleBarWidth;
+        }
+      } else {
+        tp.scaleText = cur.scaleText;
+        tp.scaleBarWidth = cur.scaleBarWidth;
+        if (tp.image) updatePanelBaselineFromCurrent(tp);
       }
     }
     syncInspector();
@@ -1107,40 +1086,37 @@
 
   lockCurrentScaleBtn.addEventListener("click", () => {
     const p = getActivePanel();
-    const um = parseScaleTextToUm(p.scaleText);
+    if (!p.image) {
+      alert("ابتدا یک عکس به این پنل اضافه کنید.");
+      return;
+    }
+    const um = ScaleEngine.parseScaleTextToUm(p.scaleText);
     if (!um) {
       alert("لطفاً ابتدا مقدار مقیاس معتبری مثل 200 µm وارد کنید.");
       return;
     }
-    p.origUmPerPx = (um * p.imgScale) / p.scaleBarWidth;
+    p.origUmPerPx = ScaleEngine.calibrateFromPanelBar(um, p.scaleBarWidth, p.imgScale);
     p.scaleLocked = true;
     syncInspector();
     redraw();
   });
 
   calibrate2PtBtn.addEventListener("click", () => {
-    const p = getActivePanel();
-    if (!p.image) {
-      alert("ابتدا یک عکس به این پنل اضافه کنید.");
-      return;
-    }
-    if (calState) {
-      calState = null;
-      setTool(state.activeTool);
-      syncInspector();
-      redraw();
-      return;
-    }
-    calState = { panelId: p.id, points: [] };
-    canvas.style.cursor = "crosshair";
-    toolHint.textContent = `📏 کالیبراسیون پنل ${p.id}: روی ۲ نقطه با فاصله معلوم در عکس کلیک کنید (مثلاً ابتدا و انتهای خط مقیاس میکروسکوپ).`;
-    syncInspector();
+    openCalModal();
   });
 
   unlockScaleBtn.addEventListener("click", () => {
     const p = getActivePanel();
     p.scaleLocked = false;
-    p.origUmPerPx = null;
+    updatePanelBaselineFromCurrent(p);
+    syncInspector();
+    redraw();
+  });
+
+  autoTrackScaleToggle.addEventListener("change", () => {
+    for (const id of Object.keys(state.panels)) {
+      recalcScaleBarForPanel(state.panels[id]);
+    }
     syncInspector();
     redraw();
   });
@@ -1397,6 +1373,8 @@
             const img = new Image();
             img.onload = () => {
               p.image = img;
+              p.baseCoverScale = ScaleEngine.computeFitScale(img.width, img.height, p.w, p.h, "cover");
+              if (!p.origUmPerPx) updatePanelBaselineFromCurrent(p);
               syncInspector();
               redraw();
             };
@@ -1430,6 +1408,7 @@
   const cropRotateRightBtn = document.getElementById("cropRotateRightBtn");
   const cropSelectAllBtn = document.getElementById("cropSelectAllBtn");
   const cropPreserveScaleToggle = document.getElementById("cropPreserveScaleToggle");
+  const cropScalePreview = document.getElementById("cropScalePreview");
   const cropModeBtns = document.querySelectorAll(".crop-mode-btn");
 
   const PANEL_ASPECT = PANEL_W / PANEL_H; // 870 / 655
@@ -1564,7 +1543,42 @@
     cropCtx.restore();
 
     cropDimInfo.textContent = `ابعاد انتخاب: ${Math.round(r.w)} × ${Math.round(r.h)} پیکسل`;
+    updateCropScalePreview();
   }
+
+  function updateCropScalePreview() {
+    const p = state.panels[cropState.panelId];
+    if (!p || !cropScalePreview) return;
+    const r = cropState.rect;
+    const cropW = Math.max(1, Math.round(r.w));
+    const cropH = Math.max(1, Math.round(r.h));
+
+    if (!p.origUmPerPx) {
+      cropScalePreview.innerHTML = `<span>📏 پس از اعمال، مقیاس با بزرگنمایی جدید همگام می‌شود.</span>`;
+      return;
+    }
+
+    const preview = ScaleEngine.previewCropScale({
+      origUmPerPx: p.origUmPerPx,
+      currentImgScale: p.imgScale,
+      cropW,
+      cropH,
+      panelW: p.w,
+      panelH: p.h,
+      preserveScale: cropPreserveScaleToggle.checked,
+      cropMode: cropState.mode,
+      autoStep: autoStepScaleToggle.checked,
+      preferredUm: ScaleEngine.parseScaleTextToUm(p.scaleText) || 200,
+    });
+
+    if (cropPreserveScaleToggle.checked) {
+      cropScalePreview.innerHTML = `<span>📏 حفظ مقیاس ۱:۱ — بزرگنمایی ثابت (1.00×) • خط مقیاس: <b>${p.scaleText}</b> (${Math.round(p.scaleBarWidth)} px)</span>`;
+    } else if (preview.scaleResult) {
+      cropScalePreview.innerHTML = `<span>📏 بزرگنمایی نسبت به الان: <b>${preview.zoomRatio.toFixed(2)}×</b> • مقیاس جدید پنل: <b>${preview.scaleResult.scaleText}</b> (طول خط: ${Math.round(preview.scaleResult.scaleBarWidth)} px)</span>`;
+    }
+  }
+
+  cropPreserveScaleToggle.addEventListener("change", updateCropScalePreview);
 
   function getCropHandles(rx, ry, rw, rh) {
     return [
@@ -1779,7 +1793,9 @@
     img.onload = () => {
       p.image = img;
       p.imageSrc = p.originalImageSrc;
+      p.baseCoverScale = ScaleEngine.computeFitScale(img.width, img.height, p.w, p.h, "cover");
       applyImageFit(p, "cover");
+      recalcScaleBarForPanel(p);
       syncInspector();
       redraw();
 
@@ -1796,8 +1812,10 @@
     const p = state.panels[cropState.panelId];
     if (!p) return;
     const r = cropState.rect;
-    const outW = Math.max(1, Math.round(r.w));
-    const outH = Math.max(1, Math.round(r.h));
+    const sx = Math.max(0, Math.round(r.x));
+    const sy = Math.max(0, Math.round(r.y));
+    const outW = Math.max(1, Math.min(cropState.workingCanvas.width - sx, Math.round(r.w)));
+    const outH = Math.max(1, Math.min(cropState.workingCanvas.height - sy, Math.round(r.h)));
 
     const outCanvas = document.createElement("canvas");
     outCanvas.width = outW;
@@ -1811,15 +1829,17 @@
       outCtx.clip();
     }
 
-    outCtx.drawImage(cropState.workingCanvas, r.x, r.y, r.w, r.h, 0, 0, outW, outH);
+    // Strict 1:1 original pixel extraction (zero resampling distortion of origUmPerPx)
+    outCtx.drawImage(cropState.workingCanvas, sx, sy, outW, outH, 0, 0, outW, outH);
 
     const croppedDataUrl = outCanvas.toDataURL("image/png");
     const newImg = new Image();
     newImg.onload = () => {
       p.image = newImg;
       p.imageSrc = croppedDataUrl;
+      p.baseCoverScale = ScaleEngine.computeFitScale(newImg.width, newImg.height, p.w, p.h, "cover");
       if (cropPreserveScaleToggle.checked) {
-        // Keep exact physical magnification (imgScale) so scale bar remains untouched!
+        // Keep exact physical magnification (imgScale) so scale bar remains untouched
         p.imgOffsetX = 0;
         p.imgOffsetY = 0;
       } else {
@@ -1831,6 +1851,217 @@
       closeCropModal();
     };
     newImg.src = croppedDataUrl;
+  });
+
+  // ==========================================
+  // Dedicated Physical Scale Calibration Modal
+  // ==========================================
+  const calModal = document.getElementById("calModal");
+  const calPanelLabel = document.getElementById("calPanelLabel");
+  const calInfoSub = document.getElementById("calInfoSub");
+  const calCanvas = document.getElementById("calCanvas");
+  const calCtx = calCanvas.getContext("2d");
+  const calStageWrap = document.getElementById("calStageWrap");
+  const calRealDistInput = document.getElementById("calRealDistInput");
+  const calResultPreview = document.getElementById("calResultPreview");
+  const closeCalBtn = document.getElementById("closeCalBtn");
+  const cancelCalBtn = document.getElementById("cancelCalBtn");
+  const applyCalBtn = document.getElementById("applyCalBtn");
+  const calResetPtsBtn = document.getElementById("calResetPtsBtn");
+  const calModeBtns = document.querySelectorAll(".cal-mode-btn");
+
+  const calModalState = {
+    panelId: null,
+    mode: "2pt", // "2pt" | "fov"
+    img: null,
+    displayScale: 1,
+    points: [], // in original image pixels
+    computedUmPerPx: null,
+  };
+
+  function openCalModal() {
+    const p = getActivePanel();
+    if (!p || !p.image) {
+      alert("ابتدا یک عکس به این پنل اضافه کنید.");
+      return;
+    }
+    calModalState.panelId = p.id;
+    calModalState.points = [];
+    calModalState.computedUmPerPx = null;
+    calPanelLabel.textContent = p.id;
+    applyCalBtn.disabled = true;
+
+    const src = p.originalImageSrc || p.imageSrc;
+    const img = new Image();
+    img.onload = () => {
+      calModalState.img = img;
+      calModal.classList.remove("hidden");
+      requestAnimationFrame(renderCalCanvas);
+    };
+    img.src = src;
+  }
+
+  function closeCalModal() {
+    calModal.classList.add("hidden");
+  }
+
+  function updateCalCalculation() {
+    const img = calModalState.img;
+    const realUm = parseFloat(calRealDistInput.value);
+    if (!img || !isFinite(realUm) || realUm <= 0) {
+      calModalState.computedUmPerPx = null;
+      applyCalBtn.disabled = true;
+      calResultPreview.innerHTML = `<span>لطفاً طول واقعی معتبری بر حسب میکرومتر وارد کنید.</span>`;
+      return;
+    }
+
+    if (calModalState.mode === "fov") {
+      const umPerPx = ScaleEngine.calibrateFromOrigSpan(img.width, realUm);
+      calModalState.computedUmPerPx = umPerPx;
+      applyCalBtn.disabled = !umPerPx;
+      calResultPreview.innerHTML = `<span>⭕ عرض کل عکس: <b>${img.width} px</b> = <b>${realUm} µm</b> • دقت: <b>${umPerPx.toFixed(4)} µm/px</b></span>`;
+      return;
+    }
+
+    if (calModalState.points.length < 2) {
+      calModalState.computedUmPerPx = null;
+      applyCalBtn.disabled = true;
+      calResultPreview.innerHTML =
+        calModalState.points.length === 0
+          ? `<span>نقطه اول را روی عکس کلیک کنید.</span>`
+          : `<span>نقطه اول ثبت شد — اکنون نقطه دوم را کلیک کنید.</span>`;
+      return;
+    }
+
+    const res = ScaleEngine.calibrateFromTwoOrigPoints(
+      calModalState.points[0],
+      calModalState.points[1],
+      realUm
+    );
+    if (!res || res.distOrigPx < 3) {
+      calModalState.computedUmPerPx = null;
+      applyCalBtn.disabled = true;
+      calResultPreview.innerHTML = `<span>فاصله دو نقطه خیلی کم است؛ دوباره انتخاب کنید.</span>`;
+      return;
+    }
+
+    calModalState.computedUmPerPx = res.origUmPerPx;
+    applyCalBtn.disabled = false;
+    calResultPreview.innerHTML = `<span>📏 فاصله روی عکس اصلی: <b>${res.distOrigPx.toFixed(1)} px</b> = <b>${realUm} µm</b> • دقت: <b>${res.origUmPerPx.toFixed(4)} µm/px</b></span>`;
+  }
+
+  function renderCalCanvas() {
+    const img = calModalState.img;
+    if (!img) return;
+    const maxW = Math.max(320, calStageWrap.clientWidth - 32);
+    const maxH = Math.max(260, calStageWrap.clientHeight - 32);
+    const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+    calModalState.displayScale = scale;
+
+    const dw = Math.round(img.width * scale);
+    const dh = Math.round(img.height * scale);
+    calCanvas.width = dw;
+    calCanvas.height = dh;
+
+    calCtx.clearRect(0, 0, dw, dh);
+    calCtx.drawImage(img, 0, 0, dw, dh);
+
+    if (calModalState.mode === "fov") {
+      calCtx.save();
+      const y = dh / 2;
+      calCtx.strokeStyle = "#22c55e";
+      calCtx.lineWidth = 3;
+      calCtx.beginPath();
+      calCtx.moveTo(4, y);
+      calCtx.lineTo(dw - 4, y);
+      calCtx.moveTo(4, y - 14);
+      calCtx.lineTo(4, y + 14);
+      calCtx.moveTo(dw - 4, y - 14);
+      calCtx.lineTo(dw - 4, y + 14);
+      calCtx.stroke();
+      calCtx.restore();
+    } else if (calModalState.points.length > 0) {
+      calCtx.save();
+      const pts = calModalState.points.map((pt) => ({ x: pt.x * scale, y: pt.y * scale }));
+      if (pts.length === 2) {
+        calCtx.strokeStyle = "#ffffff";
+        calCtx.lineWidth = 5;
+        calCtx.beginPath();
+        calCtx.moveTo(pts[0].x, pts[0].y);
+        calCtx.lineTo(pts[1].x, pts[1].y);
+        calCtx.stroke();
+
+        calCtx.strokeStyle = "#22c55e";
+        calCtx.lineWidth = 3;
+        calCtx.beginPath();
+        calCtx.moveTo(pts[0].x, pts[0].y);
+        calCtx.lineTo(pts[1].x, pts[1].y);
+        calCtx.stroke();
+      }
+      for (const pt of pts) {
+        calCtx.fillStyle = "#22c55e";
+        calCtx.strokeStyle = "#ffffff";
+        calCtx.lineWidth = 2.5;
+        calCtx.beginPath();
+        calCtx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+        calCtx.fill();
+        calCtx.stroke();
+      }
+      calCtx.restore();
+    }
+    updateCalCalculation();
+  }
+
+  calCanvas.addEventListener("mousedown", (e) => {
+    if (calModalState.mode !== "2pt" || !calModalState.img) return;
+    const rect = calCanvas.getBoundingClientRect();
+    const ox = (e.clientX - rect.left) / calModalState.displayScale;
+    const oy = (e.clientY - rect.top) / calModalState.displayScale;
+    if (calModalState.points.length >= 2) {
+      calModalState.points = [{ x: ox, y: oy }];
+    } else {
+      calModalState.points.push({ x: ox, y: oy });
+    }
+    renderCalCanvas();
+  });
+
+  calModeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      calModalState.mode = btn.dataset.calMode;
+      calModeBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      calInfoSub.textContent =
+        calModalState.mode === "2pt"
+          ? "روی دو نقطه با فاصله معلوم روی عکس کلیک کنید"
+          : "عرض کل تصویر (یا قطر دهانه دایره‌ای هم‌عرض کادر) را وارد کنید";
+      renderCalCanvas();
+    });
+  });
+
+  calRealDistInput.addEventListener("input", updateCalCalculation);
+  document.querySelectorAll(".cal-preset").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      calRealDistInput.value = chip.dataset.um;
+      updateCalCalculation();
+    });
+  });
+
+  calResetPtsBtn.addEventListener("click", () => {
+    calModalState.points = [];
+    renderCalCanvas();
+  });
+
+  closeCalBtn.addEventListener("click", closeCalModal);
+  cancelCalBtn.addEventListener("click", closeCalModal);
+
+  applyCalBtn.addEventListener("click", () => {
+    const p = state.panels[calModalState.panelId];
+    if (!p || !calModalState.computedUmPerPx) return;
+    p.origUmPerPx = calModalState.computedUmPerPx;
+    p.scaleLocked = true;
+    recalcScaleBarForPanel(p);
+    syncInspector();
+    redraw();
+    closeCalModal();
   });
 
   // Initialize
